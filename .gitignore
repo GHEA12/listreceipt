@@ -1,0 +1,6 @@
+node_modules/
+.env
+ledger/*.jsonl
+ledger/memos/
+out/
+*.log
