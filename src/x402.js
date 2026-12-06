@@ -5,17 +5,25 @@
 // facts: facilitators Blocky402 testnet (primary) and x402.org (fallback),
 // package @x402/hedera 2.32.0, asset HBAR (0.0.0, no token association).
 //
-// Two implementations behind one interface:
-//   MockRail — settles instantly in-process and writes ledger rows in
+// Three implementations behind one interface:
+//   MockRail: settles instantly in-process and writes ledger rows in
 //              exactly the live shape (mode: "mock", mock-labelled
 //              HashScan links). Used until the agent account exists.
-//   LiveRail — the real flow: createClientHederaSigner + ExactHederaScheme
+//   LiveRail, the real flow: createClientHederaSigner + ExactHederaScheme
 //              + wrapFetchWithPayment; the client never calls the
 //              facilitator directly. Lazily imports the @x402 packages so
 //              mock mode needs no install and no network.
+//   ReceiveOnlyRail, the public demo's live flavour: the revenue leg is
+//              real (the report endpoint verifies and settles the buyer's
+//              payment through the facilitator, and this rail records the
+//              settled transaction as a live row), while the spend leg
+//              stays in-process through MockRail, the desk holds no key
+//              and makes no payments. Receiving never needs the agent's
+//              private key: settlement is the buyer's signed payload,
+//              submitted by the facilitator.
 //
 // In BOTH modes the spend caps are enforced here, before any payment is
-// made — the same posture as ListGuard's client (refuse before signing).
+// made, the same posture as ListGuard's client (refuse before signing).
 
 import { Ledger, hashscanTxUrl } from "./ledger.js";
 import { config, isMockAccount } from "./config.js";
@@ -26,9 +34,9 @@ function enforceCaps(cfg, ledger, amountTinybar, label) {
   if (amountTinybar > cfg.maxPerCheckTinybar) {
     throw new SpendCapError(`${label} priced at ${amountTinybar} tinybar exceeds the per-check cap of ${cfg.maxPerCheckTinybar}. Nothing was paid.`);
   }
-  const today = ledger.spentTodayTinybar();
+  const today = ledger.checkSpentTodayTinybar();
   if (today + amountTinybar > cfg.maxPerDayTinybar) {
-    throw new SpendCapError(`Daily spend ${today} + ${amountTinybar} tinybar exceeds the daily cap of ${cfg.maxPerDayTinybar}. Nothing was paid.`);
+    throw new SpendCapError(`Daily check spend ${today} + ${amountTinybar} tinybar exceeds the daily cap of ${cfg.maxPerDayTinybar}. Nothing was paid.`);
   }
 }
 
@@ -181,7 +189,53 @@ export class LiveRail {
   }
 }
 
+export class ReceiveOnlyRail extends MockRail {
+  constructor(cfg = config, ledger = new Ledger(cfg.ledgerDir)) {
+    if (isMockAccount(cfg.agentAccount)) {
+      throw new Error(
+        "Receive-only live mode needs the agent's own Hedera account for payTo: set " +
+        "LISTRECEIPT_AGENT_ACCOUNT (account created at portal.hedera.com during the event). " +
+        "No private key is needed, or accepted, in this mode.",
+      );
+    }
+    super(cfg, ledger);
+  }
+
+  /**
+   * The revenue leg, receive-only live mode. Identical recording to
+   * LiveRail.receiveWorkPayment: the row is written from the settle
+   * result the report endpoint obtained through the facilitator, so it
+   * carries the real transaction id and HashScan link, but reached
+   * without the agent key ever being present in this process.
+   * buyCheck is inherited from MockRail: the spend side is disabled as a
+   * live payment rail, so check purchases settle in-process and their
+   * rows stay mock-labelled.
+   */
+  async receiveWorkPayment({ from, amountTinybar, purpose, txId }) {
+    if (!txId) {
+      throw new Error(
+        "Receive-only live revenue: no settled transaction id. The report endpoint must settle " +
+        "the client's payment through the facilitator before the rail records it.",
+      );
+    }
+    return this.ledger.append({
+      kind: "revenue",
+      direction: "in",
+      mode: "live",
+      counterparty: from,
+      amount_tinybar: amountTinybar,
+      purpose,
+      tx_id: txId,
+      hashscan_url: hashscanTxUrl(txId),
+      hashscan_mock: false,
+      facilitator: this.cfg.facilitator.url,
+    });
+  }
+}
+
 export function createRail(cfg = config) {
   const ledger = new Ledger(cfg.ledgerDir);
-  return cfg.mode === "live" ? new LiveRail(cfg, ledger) : new MockRail(cfg, ledger);
+  if (cfg.mode === "live") return new LiveRail(cfg, ledger);
+  if (cfg.mode === "receive") return new ReceiveOnlyRail(cfg, ledger);
+  return new MockRail(cfg, ledger);
 }
