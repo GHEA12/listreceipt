@@ -2,7 +2,7 @@
 // ListingsDesk. A listing application goes in. The desk collects its
 // report fee, buys the six verification checks through the x402 rail,
 // scores every answer with the deterministic rules in checks.js, and
-// returns a risk memo — the receipt — anchored to the hash-chained
+// returns a risk memo, the receipt, anchored to the hash-chained
 // ledger so anyone can verify what was earned, spent and concluded.
 //
 // Safety posture (from ListGuard): validation happens before any money
@@ -35,7 +35,7 @@ export class VerificationDesk {
       const settled = await this.rail.buyCheck({ checkId: def.id, provider: this.providers.providerOf(def.id), amountTinybar: price });
       const payment = settled?.payment ?? settled;
       return {
-        id, title: entityName ? `${def.title} — ${entityName}` : def.title, intent: def.intent,
+        id, title: entityName ? `${def.title}: ${entityName}` : def.title, intent: def.intent,
         status: scored.status, detail: scored.detail,
         evidence: answerOf(body),
         purchase: {
@@ -50,7 +50,7 @@ export class VerificationDesk {
       };
     } catch (err) {
       return {
-        id, title: entityName ? `${def.title} — ${entityName}` : def.title, intent: def.intent,
+        id, title: entityName ? `${def.title}: ${entityName}` : def.title, intent: def.intent,
         status: "error", detail: String(err.message || err),
         purchase: { cost_tinybar: 0 },
         latency_ms: Date.now() - started,
@@ -66,9 +66,9 @@ export class VerificationDesk {
       throw err;
     }
     const ledger = this.rail.ledger;
-    // When the caller already collected the fee — the demo server's
+    // When the caller already collected the fee, the demo server's
     // x402-protected report endpoint settles the client's payment before
-    // the review runs — feeRow is that ledger row, and the "before"
+    // the review runs, feeRow is that ledger row, and the "before"
     // anchor is the chain head that preceded it. Chain semantics are
     // unchanged; the fee is simply recorded by the endpoint instead of
     // here, so it is never counted twice.
@@ -78,7 +78,7 @@ export class VerificationDesk {
     const fee = feeRow ?? await this.rail.receiveWorkPayment({
       from: payer,
       amountTinybar: this.cfg.reportFeeTinybar,
-      purpose: `Verification report fee — ${app.project}`,
+      purpose: `Verification report fee: ${app.project}`,
     });
 
     const chainName = app.token.chain || "ethereum";
@@ -109,9 +109,9 @@ export class VerificationDesk {
     const reasons = [];
     let hasFail = false, hasError = false;
     for (const c of checks) {
-      if (c.status === "fail") { score -= 40; hasFail = true; reasons.push(`${c.title}: FAIL — ${c.detail}`); }
-      else if (c.status === "warn") { score -= 12; reasons.push(`${c.title}: WARN — ${c.detail}`); }
-      else if (c.status === "error") { score -= 8; hasError = true; reasons.push(`${c.title}: ERROR — ${c.detail}`); }
+      if (c.status === "fail") { score -= 40; hasFail = true; reasons.push(`${c.title}: FAIL. ${c.detail}`); }
+      else if (c.status === "warn") { score -= 12; reasons.push(`${c.title}: WARN. ${c.detail}`); }
+      else if (c.status === "error") { score -= 8; hasError = true; reasons.push(`${c.title}: ERROR. ${c.detail}`); }
     }
     score = Math.max(0, score);
     const recommendation = hasFail ? "REJECT" : hasError ? "MANUAL REVIEW" : score >= 80 ? "LIST" : score >= 55 ? "MANUAL REVIEW" : "REJECT";
@@ -123,7 +123,7 @@ export class VerificationDesk {
       memo: "ListReceipt listing risk memo",
       version: 1,
       generated_at: new Date().toISOString(),
-      network: `Hedera testnet — x402 exact scheme via ${this.cfg.facilitatorName} facilitator (${this.cfg.facilitator.url}), mode: ${this.cfg.mode}`,
+      network: `Hedera testnet: x402 exact scheme via ${this.cfg.facilitatorName} facilitator (${this.cfg.facilitator.url}), mode: ${this.cfg.mode}`,
       agent_account: this.cfg.agentAccount,
       application: { project: app.project, token: app.token, entities: app.entities, treasury: app.treasury || [], social: app.social },
       checks,
@@ -177,7 +177,7 @@ export function verifyReceipt(memo, ledger) {
 
 export function renderMemoMarkdown(memo) {
   const lines = [];
-  lines.push(`# Listing risk memo — ${memo.application.project}`);
+  lines.push(`# Listing risk memo: ${memo.application.project}`);
   lines.push("");
   lines.push(`**Recommendation: ${memo.recommendation}** · Risk score: ${memo.risk_score}/100`);
   lines.push(`Network: ${memo.network} · Generated: ${memo.generated_at}`);
@@ -185,7 +185,7 @@ export function renderMemoMarkdown(memo) {
   lines.push("");
   lines.push("## Checks");
   for (const c of memo.checks) {
-    lines.push(`- **${c.title}** (${c.intent}) — ${c.status.toUpperCase()}: ${c.detail}`);
+    lines.push(`- **${c.title}** (${c.intent}), ${c.status.toUpperCase()}: ${c.detail}`);
     if (c.purchase?.tx_id) lines.push(`  - paid ${hbar(c.purchase.cost_tinybar)} · tx \`${c.purchase.tx_id}\` · ${c.purchase.hashscan_url}${c.purchase.hashscan_mock ? " (mock)" : ""}`);
   }
   lines.push("");
