@@ -72,10 +72,22 @@ export class Ledger {
     return row;
   }
 
-  spentTodayTinybar() {
+  /**
+   * What the desk has spent BUYING CHECKS today (UTC calendar day).
+   *
+   * Only check purchases count: both rails record them with a
+   * "check:<id> via <provider>" purpose, and they are the only spend
+   * the daily cap exists to bound: enforceCaps() runs inside
+   * buyCheck(), before a check is paid for. Other cost rows (a swap
+   * purchase, say) are real spend and stay fully counted in totals(),
+   * but they are a different kind of spend and must not consume the
+   * check budget: a 1 HBAR swap on the same UTC day otherwise errors
+   * every check in every fresh memo until midnight.
+   */
+  checkSpentTodayTinybar() {
     const today = new Date().toISOString().slice(0, 10);
     return this.rows()
-      .filter((r) => r.kind === "cost" && String(r.ts).startsWith(today))
+      .filter((r) => r.kind === "cost" && String(r.ts).startsWith(today) && String(r.purpose || "").startsWith("check:"))
       .reduce((s, r) => s + Number(r.amount_tinybar || 0), 0);
   }
 
