@@ -10,9 +10,9 @@
 // the mock rail. Live mode (LISTRECEIPT_MODE=live, agent account and
 // key in .env) verifies and settles real client payments through the
 // configured facilitator and can spend. Receive mode
-// (LISTRECEIPT_MODE=receive, agent account only — no key) is the public
+// (LISTRECEIPT_MODE=receive, agent account only, no key) is the public
 // demo's mode: real client payments in through the facilitator, spend
-// side disabled. The account and key come from .env via src/config.js —
+// side disabled. The account and key come from .env via src/config.js:
 // this script never reads or prints the key itself.
 
 import { config } from "../src/config.js";
@@ -27,5 +27,5 @@ const host = process.env.LISTRECEIPT_DEMO_HOST || (process.env.PORT ? "0.0.0.0" 
 const server = createDemoServer({ cfg: config });
 server.listen(port, host, () => {
   console.log(`ListReceipt demo server: http://${host}:${port}/ (mode: ${config.mode}, network: ${config.network}, facilitator: ${config.facilitatorName}, agent: ${config.agentAccount})`);
-  console.log(`Paid reports: GET /report/<id> — ids from examples/ (e.g. /report/application), ${config.reportFeeTinybar} tinybar each`);
+  console.log(`Paid reports: GET /report/<id>, ids from examples/ (e.g. /report/application), ${config.reportFeeTinybar} tinybar each`);
 });
