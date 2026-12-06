@@ -1,7 +1,12 @@
 // ListReceipt configuration. Defaults run the whole desk in MOCK mode:
 // no Hedera account, no network, no funds. Live mode (x402 on Hedera
 // testnet) activates only when LISTRECEIPT_MODE=live and an agent account
-// created during the event is configured.
+// created during the event is configured. RECEIVE mode
+// (LISTRECEIPT_MODE=receive) is the receive-only live mode for the public
+// demo: real payment requirements and facilitator verify/settle for the
+// revenue leg, with the spend side disabled: it needs the agent account
+// (for payTo) but NEVER the agent private key, so it is the only live
+// flavour allowed on a public host.
 //
 // Facilitator facts verified live 4 Dec 2026 (see ../FOUNDATION-BRIEF.md):
 // both serve hedera:testnet with the x402 exact scheme, no API key.
@@ -44,7 +49,7 @@ export const CHECK_PRICES_TINYBAR = {
 const facilitatorName = process.env.LISTRECEIPT_FACILITATOR || "blocky402";
 
 export const config = {
-  mode: (process.env.LISTRECEIPT_MODE || "mock").toLowerCase(), // mock | live
+  mode: (process.env.LISTRECEIPT_MODE || "mock").toLowerCase(), // mock | live | receive
   network: "hedera:testnet",
   asset: "0.0.0", // HBAR
   // The agent's own account. Mock mode uses a clearly fake placeholder;
@@ -57,6 +62,10 @@ export const config = {
   reportFeeTinybar: num(process.env.LISTRECEIPT_REPORT_FEE_TINYBAR, 150000),
   prices: CHECK_PRICES_TINYBAR,
   // Spend safety: enforced inside the rail before any payment is made.
+  // Both caps bound what the desk spends BUYING CHECKS; the daily figure
+  // is check purchases only (see Ledger.checkSpentTodayTinybar): other
+  // spend, e.g. a swap purchase, is accounted in the ledger totals but
+  // does not consume the check budget.
   maxPerCheckTinybar: num(process.env.LISTRECEIPT_MAX_PER_CHECK_TINYBAR, 100000),
   maxPerDayTinybar: num(process.env.LISTRECEIPT_MAX_PER_DAY_TINYBAR, 5000000),
   ledgerDir: process.env.LISTRECEIPT_LEDGER_DIR || join(ROOT, "ledger"),
