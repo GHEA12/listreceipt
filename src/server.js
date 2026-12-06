@@ -1,9 +1,9 @@
 // The ListReceipt demo server: the desk's public face, and its revenue leg.
 //
-//   GET /             — the demo page: what ListReceipt is, the desk's
+//   GET /             : the demo page: what ListReceipt is, the desk's
 //                       latest review, and the live ledger rendered as a
 //                       table with totals and the hash-chain status.
-//   GET /report/:id   — the paid verification report for one of the
+//   GET /report/:id   : the paid verification report for one of the
 //                       examples/ applications (the id is the example's
 //                       file stem: "application", "application-sanctions"),
 //                       protected by x402 exactly the way the desk pays
@@ -14,8 +14,8 @@
 //                           row, run the review, return the memo JSON.
 //                       The endpoint is idempotent (src/idempotency.js):
 //                       the 402 advertises Idempotency-Key support, a
-//                       retry with the same key — or a replay of the same
-//                       signed payment — returns the original memo with
+//                       retry with the same key, or a replay of the same
+//                       signed payment, returns the original memo with
 //                       no second settlement and no second ledger row.
 //
 // The payment dance mirrors the proven stub provider
@@ -24,7 +24,7 @@
 // are the stub's own callFacilitator, and a successful settle is echoed
 // in a PAYMENT-RESPONSE header.
 //
-// Modes: in live mode the payment is real — verify/settle run against
+// Modes: in live mode the payment is real: verify/settle run against
 // the configured facilitator and the revenue row carries the settled
 // transaction id. Receive mode (LISTRECEIPT_MODE=receive) is the same
 // real revenue leg with the spend side disabled: it is the public
@@ -118,20 +118,22 @@ function renderDemoPage({ cfg, ledger, applications }) {
 
   const modeLabel = cfg.mode === "receive" ? "live (receive-only)" : cfg.mode;
   const paymentNote = cfg.mode === "mock"
-    ? `in mock mode any <code>PAYMENT-SIGNATURE</code> header settles instantly through the mock rail,
-  while live mode needs a real x402 client (e.g. <code>@x402/fetch</code>) — a mock payload is
-  rejected by the facilitator there, which is the correct answer.`
-    : `this deployment takes real Hedera testnet payments: bring a real x402 client
-  (e.g. <code>@x402/fetch</code>) — the in-page button's simulated payload is rejected by the
-  facilitator, which is the correct answer. The desk's spend side is disabled here, so the six
-  checks settle in-process and their ledger rows stay labelled mock.`;
+    ? `In mock mode, any <code>PAYMENT-SIGNATURE</code> header settles instantly through the mock rail.
+  Live mode is stricter. It needs a real x402 client (e.g. <code>@x402/fetch</code>).
+  A mock payload is rejected by the facilitator there. That rejection is the correct answer.`
+    : `This deployment takes real Hedera testnet payments.
+  Bring a real x402 client (e.g. <code>@x402/fetch</code>).
+  The button above sends a simulated payload. The facilitator rejects it.
+  That rejection is the correct answer.
+  The desk's spend side is disabled here.
+  So the six checks settle in-process, and their ledger rows stay labelled mock.`;
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ListReceipt — verification desk on Hedera x402</title>
+<title>ListReceipt: verification desk on Hedera x402</title>
 <style>
   :root {
     color-scheme: dark;
@@ -286,10 +288,11 @@ function renderDemoPage({ cfg, ledger, applications }) {
   <p class="eyebrow">Hedera · x402 · Verification desk</p>
   <h1>ListReceipt</h1>
   <p class="lede"><strong>A verification desk for freelancer listings and invoices, on Hedera x402.</strong></p>
-  <p class="intro">A client pays the desk a fee for a listing risk report. The desk buys the six verification
-  checks it needs — audit, holders, treasury, sanctions, social, code — as x402-paid inputs,
-  scores every answer with deterministic rules, and issues a receipt anchored to a public,
-  hash-chained revenue/cost ledger. Every payment in and out carries a HashScan link.</p>
+  <p class="intro">A client pays the desk a fee. The fee buys a listing risk report.</p>
+  <p class="intro">The desk buys six checks as x402-paid inputs: audit, holders, treasury, sanctions, social, code.</p>
+  <p class="intro">Deterministic rules score every answer.</p>
+  <p class="intro">The receipt lands on a public, hash-chained ledger of revenue and cost.</p>
+  <p class="intro">Every payment in and out carries a HashScan link.</p>
   <dl class="specs">
     <div class="spec"><dt>Mode</dt><dd><strong>${esc(modeLabel)}</strong></dd></div>
     <div class="spec"><dt>Network</dt><dd>${esc(cfg.network)} <span class="spec-detail">(HBAR, asset 0.0.0)</span></dd></div>
@@ -315,7 +318,7 @@ function renderDemoPage({ cfg, ledger, applications }) {
     ? `<span class="chain-pill ok">Chain OK</span>`
     : `<span class="chain-pill broken">Chain broken</span>`}</div>
   <p class="chain-line">Chain verification: ${verdict.ok
-    ? `<span class="ok">OK</span> (${verdict.rows} rows — every hash links to the previous row)`
+    ? `<span class="ok">OK</span> (${verdict.rows} rows, every hash links to the previous row)`
     : `<span class="broken">BROKEN at row ${verdict.brokenAt} (${esc(verdict.reason)})</span>`}</p>
   <p class="totals-line">Totals: revenue <strong>${totals.revenue_tinybar.toLocaleString("en-US")} tinybar</strong> (${hbar(totals.revenue_tinybar)}) ·
   cost <strong>${totals.cost_tinybar.toLocaleString("en-US")} tinybar</strong> (${hbar(totals.cost_tinybar)}) ·
@@ -332,23 +335,24 @@ ${rowHtml || `<tr><td colspan="7" class="muted">No payments recorded yet.</td></
 
 <section class="card">
   <div class="card-head"><h2>Buy a verification report</h2><span class="price-pill">${cfg.reportFeeTinybar.toLocaleString("en-US")} tinybar / report</span></div>
-  <p>Each report is an x402-protected endpoint: ask without paying and it answers
-  <code>402</code> with a <code>PAYMENT-REQUIRED</code> header; pay the fee and it settles,
-  records the revenue in the ledger above, runs the six checks and returns the risk memo as JSON.</p>
-  <p>The endpoint is <strong>retry-safe</strong>: send an <code>Idempotency-Key</code> header with
-  your payment and a retry with the same key returns the same report without a second charge —
-  no second settlement, no second ledger row. The 402 advertises this in
-  <code>extensions.idempotency</code> (and in <code>accepts[0].extra.idempotency</code>).</p>
+  <p>Each report is an x402-protected endpoint.<br>
+  Ask without paying and it answers <code>402</code>, with a <code>PAYMENT-REQUIRED</code> header.<br>
+  Pay the fee and it settles. The revenue lands in the ledger above.<br>
+  The six checks run. The risk memo comes back as JSON.</p>
+  <p>The endpoint is <strong>retry-safe</strong>.<br>
+  Send an <code>Idempotency-Key</code> header with your payment.<br>
+  A retry with the same key returns the same report. No second charge.<br>
+  No second settlement. No second ledger row.<br>
+  The 402 advertises this in <code>extensions.idempotency</code>, and in <code>accepts[0].extra.idempotency</code>.</p>
   <div class="reports">
 ${reportsHtml}
   </div>
-  <p class="muted fineprint">With curl:
-  <code>curl -i &lt;this-server&gt;/report/application</code> shows the 402;
-  ${paymentNote} Reload this page after a
-  purchase to see the new ledger rows and the latest review.</p>
+  <p class="muted fineprint">With curl, <code>curl -i &lt;this-server&gt;/report/application</code> shows the 402.
+  ${paymentNote}
+  Reload this page after a purchase. The new ledger rows and the latest review appear here.</p>
 </section>
 
-<footer class="foot"><span class="mark mark-sm">ħ</span><span>ListReceipt — every earn and spend, receipted on a public, hash-chained ledger.</span></footer>
+<footer class="foot"><span class="mark mark-sm">ħ</span><span>ListReceipt: every earn and spend, receipted on a public, hash-chained ledger.</span></footer>
 </div>
 
 <script>
@@ -414,7 +418,7 @@ export function createDemoServer({ cfg = config, rail = null, desk = null, appli
         error,
         resource: {
           url: `http://${req.headers.host}/report/${id}`,
-          description: `ListReceipt verification report — ${app.project}`,
+          description: `ListReceipt verification report: ${app.project}`,
           mimeType: "application/json",
         },
         accepts: [requirements],
@@ -458,11 +462,11 @@ export function createDemoServer({ cfg = config, rail = null, desk = null, appli
         let paymentPayload = null;
         try { paymentPayload = JSON.parse(Buffer.from(signatureHeader, "base64").toString("utf8")); } catch { /* mock mode tolerates any header */ }
 
-        const purpose = `Verification report fee — ${app.project}`;
+        const purpose = `Verification report fee: ${app.project}`;
         const rawKey = req.headers["idempotency-key"];
         const idempotencyKey = typeof rawKey === "string" && rawKey.trim() ? rawKey.trim().slice(0, 255) : null;
         // Signal 2 (src/idempotency.js): the payment's own transaction
-        // id, read from the signed transaction in the payload — a
+        // id, read from the signed transaction in the payload, a
         // byte-identical replay carries the same id and dedupes before
         // any facilitator call, key or no key.
         const paymentTxId = await extractPaymentTxId(paymentPayload);
@@ -516,7 +520,7 @@ export function createDemoServer({ cfg = config, rail = null, desk = null, appli
           const memo = await theDesk.review(app, { payer: feeRow.counterparty, feeRow });
           theDesk.saveMemo(memo);
           // Record the completed purchase under both signals so any
-          // retry — same key, or the same signed payment replayed —
+          // retry, same key, or the same signed payment replayed,
           // answers from this record instead of settling again.
           idemStore.record({
             key: idempotencyKey,
@@ -553,7 +557,7 @@ export function createDemoServer({ cfg = config, rail = null, desk = null, appli
 
         if (outcome.replay) {
           const entry = outcome.replay;
-          stage(`GET /report/${id}: idempotent replay — purchase already settled as ${entry.tx_id} (fee row #${entry.fee_seq}); no new settlement, no new ledger row`);
+          stage(`GET /report/${id}: idempotent replay: purchase already settled as ${entry.tx_id} (fee row #${entry.fee_seq}); no new settlement, no new ledger row`);
           const headers = { "Idempotent-Replay": "true" };
           if (entry.settle) headers["PAYMENT-RESPONSE"] = Buffer.from(JSON.stringify(entry.settle), "utf8").toString("base64");
           if (entry.key) headers["Idempotency-Key"] = entry.key;
